@@ -1,0 +1,14 @@
+*.exe
+/dist/
+
+# Dữ liệu chạy thật: DB (chứa cookie và token đã mã hoá) và file khoá
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.key
+
+# Giao diện web: mã nguồn ở web/, bản build nằm trong internal/webui/dist và được nhúng vào binary
+web/node_modules/
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep

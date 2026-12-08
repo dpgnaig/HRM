@@ -1,0 +1,37 @@
+[Unit]
+Description=HRM: giữ session bằng ping định kỳ, giao diện web và bot Telegram
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=hrmgo
+Group=hrmgo
+WorkingDirectory=/opt/hrmgo
+# Dữ liệu (hrmgo.db, hrmgo.key) nằm trong /opt/hrmgo/data. Mọi cài đặt làm trên giao diện web.
+# Đổi 0.0.0.0 thành 127.0.0.1 nếu chỉ truy cập qua reverse proxy trên cùng máy.
+ExecStart=/opt/hrmgo/hrmgo -addr 0.0.0.0:8080 -data /opt/hrmgo/data
+# Giờ Việt Nam cho "hôm nay" và nhật ký
+Environment=TZ=Asia/Ho_Chi_Minh
+Restart=on-failure
+RestartSec=10
+
+# Giới hạn quyền
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/opt/hrmgo
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

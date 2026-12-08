@@ -1,0 +1,72 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"hrmgo/internal/app"
+	"hrmgo/internal/remote"
+)
+
+// RemoteAgent là phần của agent điều khiển từ xa mà API cần.
+type RemoteAgent interface {
+	Status() remote.Status
+	Test(ctx context.Context) error
+}
+
+// remoteJSON là cấu hình và tình trạng kết nối điều khiển từ xa. Không chứa mã bí mật.
+func (s *Server) remoteJSON() gin.H {
+	st := s.svc.RemoteState()
+	out := gin.H{
+		"url": st.URL, "enabled": st.Enabled, "has_secret": st.HasSecret, "secret_hint": st.SecretHint,
+		"connected": false, "active": false, "last_sync": nil, "last_snapshot": nil, "last_error": "",
+	}
+	if s.Remote != nil {
+		a := s.Remote.Status()
+		out["connected"], out["active"] = a.Connected, a.Active
+		out["last_sync"], out["last_snapshot"], out["last_error"] = a.LastSync, a.LastSnapshot, a.LastError
+	}
+	return out
+}
+
+func (s *Server) saveRemote(c *gin.Context) {
+	var in struct {
+		URL     string `json:"url"`
+		Secret  string `json:"secret"`
+		Enabled bool   `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "yêu cầu không hợp lệ"})
+		return
+	}
+	if err := s.svc.SetRemote(in.URL, strings.TrimSpace(in.Secret), in.Enabled); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) clearRemote(c *gin.Context) { s.done(c, s.svc.ClearRemote()) }
+
+// testRemote gửi một lần đồng bộ rỗng tới trang từ xa để kiểm tra địa chỉ và mã bí mật đã lưu.
+func (s *Server) testRemote(c *gin.Context) {
+	if s.Remote == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "điều khiển từ xa chưa khả dụng"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 25*time.Second)
+	defer cancel()
+	if err := s.Remote.Test(ctx); err != nil {
+		if _, ok := app.IsUserError(err); ok {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
