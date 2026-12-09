@@ -26,6 +26,12 @@ import { cn } from '@/lib/utils'
 /** Nơi ghi time entry: một task, hoặc thẳng vào project khi project không có task. */
 export type LogTarget = { issue: RmIssue; project?: undefined } | { project: Named; issue?: undefined }
 
+/** Giá trị điền sẵn khi mở hộp thoại, ví dụ từ lịch tháng: ngày cần log và số giờ còn thiếu. */
+export interface LogPreset {
+  date: string // yyyy-mm-dd
+  hours: string
+}
+
 const CATEGORY_KEY = 'hrmgo.redmine.category'
 const HOUR_PRESETS = ['1', '2', '4', '6', '8']
 
@@ -60,7 +66,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-function LogForm({ target, onClose }: { target: LogTarget; onClose: () => void }) {
+function LogForm({ target, preset, onClose, onLogged }: { target: LogTarget; preset?: LogPreset | null; onClose: () => void; onLogged?: () => void }) {
   const qc = useQueryClient()
   const [today] = useState(() => ymd(new Date()))
   const projectId = target.issue ? target.issue.project.id : target.project.id
@@ -70,9 +76,9 @@ function LogForm({ target, onClose }: { target: LogTarget; onClose: () => void }
   const [pickedCategory, setPickedCategory] = useState(() => localStorage.getItem(CATEGORY_KEY) ?? '')
   const [comments, setComments] = useState('')
   const [mode, setMode] = useState<'one' | 'range'>('one')
-  const [from, setFrom] = useState(today)
-  const [rangeTo, setRangeTo] = useState(today)
-  const [hours, setHours] = useState('8')
+  const [from, setFrom] = useState(() => preset?.date ?? today)
+  const [rangeTo, setRangeTo] = useState(() => preset?.date ?? today)
+  const [hours, setHours] = useState(() => preset?.hours ?? '8')
   const [skipWeekends, setSkipWeekends] = useState(true)
   const [skipFull, setSkipFull] = useState(true)
   const [showDays, setShowDays] = useState(false)
@@ -149,6 +155,7 @@ function LogForm({ target, onClose }: { target: LogTarget; onClose: () => void }
       void qc.invalidateQueries({ queryKey: ['rm', 'issues'] })
       if (ok === res.length) {
         toast.success(res.length === 1 ? `Đã log ${perDay}h cho ${label} ngày ${res[0].spent_on}` : `Đã log ${ok} ngày cho ${label}`)
+        onLogged?.()
         onClose()
       } else {
         toast.warning(`Thành công ${ok}/${res.length} ngày, xem chi tiết trong danh sách`)
@@ -401,12 +408,26 @@ function LogForm({ target, onClose }: { target: LogTarget; onClose: () => void }
   )
 }
 
-/** Hộp thoại log time cho một task hoặc một project. target null là đóng. */
-export function LogTimeDialog({ target, onClose }: { target: LogTarget | null; onClose: () => void }) {
+/**
+ * Hộp thoại log time cho một task hoặc một project. target null là đóng.
+ * preset điền sẵn ngày và số giờ. onLogged chạy khi log thành công toàn bộ, trước khi đóng.
+ */
+export function LogTimeDialog({
+  target,
+  preset,
+  onClose,
+  onLogged,
+}: {
+  target: LogTarget | null
+  preset?: LogPreset | null
+  onClose: () => void
+  onLogged?: () => void
+}) {
+  const key = target ? `${target.issue ? `i${target.issue.id}` : `p${target.project.id}`}-${preset?.date ?? ''}-${preset?.hours ?? ''}` : ''
   return (
     <Dialog open={target !== null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] gap-4 overflow-y-auto sm:max-w-xl">
-        {target && <LogForm key={target.issue ? `i${target.issue.id}` : `p${target.project.id}`} target={target} onClose={onClose} />}
+        {target && <LogForm key={key} target={target} preset={preset} onClose={onClose} onLogged={onLogged} />}
       </DialogContent>
     </Dialog>
   )

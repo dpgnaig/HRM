@@ -125,6 +125,7 @@ func (s *Server) Handler() http.Handler {
 	auth.PUT("/settings/remote", s.saveRemote)
 	auth.DELETE("/settings/remote", s.clearRemote)
 	auth.POST("/remote/test", s.testRemote)
+	auth.POST("/remote/login-link", s.remoteLoginLink)
 	auth.PUT("/settings/interval", s.saveInterval)
 	auth.PUT("/settings/work-start", s.saveWorkStart)
 	auth.PUT("/cookie", s.cookie)
@@ -140,6 +141,8 @@ func (s *Server) Handler() http.Handler {
 	auth.GET("/redmine/activity_category", s.redmineCategory)
 	auth.POST("/redmine/time_entries", s.redmineLogTime)
 	auth.POST("/redmine/time_entries/bulk", s.redmineLogTimeBulk)
+	auth.PUT("/redmine/time_entries/:id", s.redmineUpdateTimeEntry)
+	auth.DELETE("/redmine/time_entries/:id", s.redmineDeleteTimeEntry)
 
 	// Xoá dữ liệu
 	auth.DELETE("/data/logs", s.clearLogs)

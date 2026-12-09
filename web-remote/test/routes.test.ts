@@ -152,3 +152,53 @@ describe('lệnh từ trang', () => {
     expect(fake.kv.has('hrm:active')).toBe(true)
   })
 })
+describe('lệnh log time', () => {
+  const input = { issueId: 5, projectId: 10, spentOn: '2026-12-09', hours: 4, category: ' Development ', comments: ' làm API ' }
+
+  async function queued(): Promise<{ action: string; payload?: unknown }[]> {
+    const res = await agentSync(post('/api/agent/sync', { snapshot }, agentHeaders))
+    return ((await res.json()) as { commands: { action: string; payload?: unknown }[] }).commands
+  }
+
+  it('đưa lệnh logtime đã làm sạch vào hàng đợi', async () => {
+    await login()
+    const res = await command(post('/api/command', { action: 'logtime', payload: { ...input, userId: 7 } }))
+    expect(res.status).toBe(200)
+    const cmds = await queued()
+    expect(cmds).toHaveLength(1)
+    expect(cmds[0]).toMatchObject({
+      action: 'logtime',
+      payload: { issueId: 5, projectId: 10, spentOn: '2026-12-09', hours: 4, category: 'Development', comments: 'làm API' },
+    })
+    expect(cmds[0].payload).not.toHaveProperty('userId')
+  })
+
+  it('từ chối nội dung log time sai', async () => {
+    await login()
+    for (const payload of [undefined, { ...input, hours: 0 }, { ...input, hours: 30 }, { ...input, spentOn: '2026-02-31x' }, { ...input, projectId: 'a' }]) {
+      expect((await command(post('/api/command', { action: 'logtime', payload }))).status).toBe(400)
+    }
+    expect(await queued()).toHaveLength(0)
+  })
+
+  it('chặn gửi trùng hệt, vẫn cho log task khác cùng ngày', async () => {
+    await login()
+    expect((await command(post('/api/command', { action: 'logtime', payload: input }))).status).toBe(200)
+    expect((await command(post('/api/command', { action: 'logtime', payload: input }))).status).toBe(409)
+    expect((await command(post('/api/command', { action: 'logtime', payload: { ...input, issueId: 6 } }))).status).toBe(200)
+    expect((await command(post('/api/command', { action: 'logtime', payload: { projectId: 99, spentOn: '2026-12-09', hours: 4 } }))).status).toBe(200)
+    expect(await queued()).toHaveLength(3)
+  })
+
+  it('xoá time entry: kiểm tra mã và chặn bấm hai lần', async () => {
+    await login()
+    for (const payload of [undefined, {}, { id: '12' }, { id: 0 }, { id: 1.5 }]) {
+      expect((await command(post('/api/command', { action: 'logtime.delete', payload }))).status).toBe(400)
+    }
+    expect((await command(post('/api/command', { action: 'logtime.delete', payload: { id: 12, extra: 1 } }))).status).toBe(200)
+    expect((await command(post('/api/command', { action: 'logtime.delete', payload: { id: 12 } }))).status).toBe(409)
+    expect((await command(post('/api/command', { action: 'logtime.delete', payload: { id: 13 } }))).status).toBe(200)
+    const cmds = await queued()
+    expect(cmds.map((c) => c.payload)).toEqual(expect.arrayContaining([{ id: 12 }, { id: 13 }]))
+  })
+})

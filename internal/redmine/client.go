@@ -397,8 +397,8 @@ func (c *Client) CategoryField(name string) (*CategoryField, error) {
 	return out, nil
 }
 
-// CreateTimeEntry tạo một time entry và trả về id.
-func (c *Client) CreateTimeEntry(e NewTimeEntry) (int, error) {
+// entryBody là thân request {"time_entry": ...} gửi lên Redmine. Task hoặc project chỉ được gửi khi có đặt.
+func entryBody(e NewTimeEntry) map[string]any {
 	te := map[string]any{
 		"spent_on":    e.SpentOn,
 		"hours":       e.Hours,
@@ -407,13 +407,18 @@ func (c *Client) CreateTimeEntry(e NewTimeEntry) (int, error) {
 	}
 	if e.IssueID > 0 {
 		te["issue_id"] = e.IssueID
-	} else {
+	} else if e.ProjectID > 0 {
 		te["project_id"] = e.ProjectID
 	}
 	if e.CategoryFieldID > 0 {
 		te["custom_fields"] = []map[string]any{{"id": e.CategoryFieldID, "value": e.Category}}
 	}
-	b, err := c.do(http.MethodPost, "/time_entries.json", map[string]any{"time_entry": te})
+	return map[string]any{"time_entry": te}
+}
+
+// CreateTimeEntry tạo một time entry và trả về id.
+func (c *Client) CreateTimeEntry(e NewTimeEntry) (int, error) {
+	b, err := c.do(http.MethodPost, "/time_entries.json", entryBody(e))
 	if err != nil {
 		return 0, err
 	}
@@ -426,4 +431,17 @@ func (c *Client) CreateTimeEntry(e NewTimeEntry) (int, error) {
 		return 0, fmt.Errorf("Redmine trả dữ liệu không đọc được: %w", err)
 	}
 	return r.TimeEntry.ID, nil
+}
+
+// UpdateTimeEntry sửa time entry id (Redmine trả 204). Không đổi task hay project: IssueID và ProjectID bị bỏ qua.
+func (c *Client) UpdateTimeEntry(id int, e NewTimeEntry) error {
+	e.IssueID, e.ProjectID = 0, 0
+	_, err := c.do(http.MethodPut, "/time_entries/"+strconv.Itoa(id)+".json", entryBody(e))
+	return err
+}
+
+// DeleteTimeEntry xoá time entry id.
+func (c *Client) DeleteTimeEntry(id int) error {
+	_, err := c.do(http.MethodDelete, "/time_entries/"+strconv.Itoa(id)+".json", nil)
+	return err
 }

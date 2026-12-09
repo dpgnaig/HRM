@@ -173,3 +173,43 @@ func (s *Server) redmineLogTimeBulk(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"results": res})
 }
+
+// entryID đọc :id của time entry. Không hợp lệ thì trả 400 và false.
+func entryID(c *gin.Context) (int, bool) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "time entry không hợp lệ"})
+		return 0, false
+	}
+	return id, true
+}
+
+// redmineUpdateTimeEntry sửa ngày, giờ, activity, category, ghi chú. issue_id và project_id trong body bị bỏ qua.
+func (s *Server) redmineUpdateTimeEntry(c *gin.Context) {
+	id, ok := entryID(c)
+	if !ok {
+		return
+	}
+	var in timeEntryJSON
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "yêu cầu không hợp lệ"})
+		return
+	}
+	if err := s.svc.UpdateTimeEntry(id, in.input()); err != nil {
+		redmineFail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) redmineDeleteTimeEntry(c *gin.Context) {
+	id, ok := entryID(c)
+	if !ok {
+		return
+	}
+	if err := s.svc.DeleteTimeEntry(id); err != nil {
+		redmineFail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}

@@ -33,5 +33,7 @@ export const K = {
   result: (id: string) => `hrm:result:${id}`,
   inflight: (action: string) => `hrm:inflight:${action}`,
   login: (hash: string) => `hrm:login:${hash}`,
+  /** Vé gia hạn đăng nhập: chỉ lệnh auth.renew do /api/auth/renew tạo mới có, nên không đổi được kết quả lệnh khác lấy phiên. */
+  renew: (id: string) => `hrm:renew:${id}`,
   rate: (bucket: string, who: string) => `hrm:rate:${bucket}:${who}`,
 }

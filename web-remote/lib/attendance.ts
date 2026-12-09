@@ -38,6 +38,21 @@ function emptyTime(t: string): boolean {
   return s === '' || /^[-–—]+$/.test(s) || /^-+:?-*$/.test(s)
 }
 
+/** Ghi chú nghỉ phép của HRM đã chuẩn hoá: "-", "0", "0.0"... nghĩa là không nghỉ, trả về rỗng. */
+export function leaveText(s: string | null | undefined): string {
+  const t = (s ?? '').trim()
+  if (t === '' || /^[-–—]+$/.test(t) || /^0+(?:[.,]0+)?$/.test(t)) return ''
+  return t
+}
+
+/** Trạng thái HRM đáng hiển thị. Bỏ giá trị rỗng/"-" và các nhãn thường lệ như NORMAL, LEAVE. */
+export function shownStatus(s: string | null | undefined): string {
+  const t = (s ?? '').trim()
+  if (t === '' || /^[-–—]+$/.test(t)) return ''
+  if (/^(normal|leave|binh thuong|nghi phep)$/.test(plain(t))) return ''
+  return t
+}
+
 export function isApproved(l: LeaveRec): boolean {
   return l.status.trim().toLowerCase() === 'approved'
 }
@@ -125,7 +140,7 @@ export function buildPoints(rows: Row[], ctx: Context | string): DayPoint[] {
     const floor = Math.floor(minutes)
     const status = r.statusIn ?? ''
     const byStatus = isLateStatus(status)
-    const rowLeave = (r.leave ?? '').trim()
+    const rowLeave = leaveText(r.leave)
     const daySpans = spans.get(day) ?? []
     const holiday = holidays.get(day) ?? ''
 

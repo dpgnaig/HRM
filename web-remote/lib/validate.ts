@@ -1,4 +1,15 @@
-import { ACTIONS, SCHEMA_VERSION, type Action, type ScheduleInput, type Snapshot } from '@/lib/types'
+import {
+  ACTIONS,
+  SCHEMA_VERSION,
+  type Action,
+  type LogTimeInput,
+  type RedmineInfo,
+  type RmEntry,
+  type RmTask,
+  type ScheduleInput,
+  type Snapshot,
+  type SystemInfo,
+} from '@/lib/types'
 
 export const ID_RE = /^[a-f0-9]{32}$/
 export const SCHEDULE_ID_RE = /^[a-f0-9]{8,32}$/
@@ -20,7 +31,63 @@ export function parseSnapshot(v: unknown): Snapshot | null {
   if (s.month.holidays !== undefined && (!Array.isArray(s.month.holidays) || s.month.holidays.length > 100)) return null
   if (s.schedules !== undefined && (!Array.isArray(s.schedules) || s.schedules.length > 20)) return null
   if (s.scheduleHistory !== undefined && (!Array.isArray(s.scheduleHistory) || s.scheduleHistory.length > 50)) return null
-  return s as Snapshot
+  // system và redmine chỉ là phần thêm: sai định dạng thì bỏ riêng phần đó, không từ chối cả snapshot.
+  const out = { ...s } as Snapshot
+  const system = parseSystem(s.system)
+  const redmine = parseRedmine(s.redmine)
+  if (system) out.system = system
+  else delete out.system
+  if (redmine) out.redmine = redmine
+  else delete out.redmine
+  return out
+}
+
+const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
+const str = (x: unknown): x is string => typeof x === 'string'
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
+const isNamed = (x: unknown) => isObj(x) && num(x.id) && str(x.name)
+
+function parseSystem(v: unknown): SystemInfo | undefined {
+  if (!isObj(v)) return undefined
+  if (!num(v.cpu) || !num(v.memUsed) || !num(v.memTotal) || !num(v.memPercent)) return undefined
+  const b = v.battery
+  const battery = isObj(b) && num(b.percent) ? { percent: b.percent, charging: b.charging === true, pluggedIn: b.pluggedIn === true } : undefined
+  return {
+    cpu: v.cpu,
+    memUsed: v.memUsed,
+    memTotal: v.memTotal,
+    memPercent: v.memPercent,
+    ...(battery ? { battery } : {}),
+    at: str(v.at) ? v.at : '',
+  }
+}
+
+/** Go gửi null cho mảng rỗng nên coi null như []. Phần tử sai định dạng bị bỏ. */
+function parseRedmine(v: unknown): RedmineInfo | undefined {
+  if (!isObj(v) || !str(v.from) || !str(v.to)) return undefined
+  const entries: unknown = v.entries ?? []
+  const tasks: unknown = v.tasks ?? []
+  if (!Array.isArray(entries) || entries.length > 1000 || !Array.isArray(tasks) || tasks.length > 300) return undefined
+  const goodEntries = entries.filter(
+    (e: unknown) => isObj(e) && num(e.id) && num(e.hours) && str(e.spentOn) && isNamed(e.project) && isNamed(e.activity),
+  ) as RmEntry[]
+  const goodTasks = tasks.filter((t: unknown) => isObj(t) && num(t.id) && isNamed(t.project)) as RmTask[]
+  const c = v.category
+  const category =
+    isObj(c) && str(c.name) && Array.isArray(c.options) && c.options.length <= 100 && c.options.every(str)
+      ? { name: c.name, options: c.options as string[] }
+      : undefined
+  const pl = v.paidLeave
+  return {
+    ...(str(v.user) ? { user: v.user } : {}),
+    from: v.from,
+    to: v.to,
+    entries: goodEntries,
+    tasks: goodTasks,
+    ...(category ? { category } : {}),
+    ...(isNamed(pl) ? { paidLeave: pl as { id: number; name: string } } : {}),
+    ...(str(v.error) && v.error ? { error: v.error.slice(0, 300) } : {}),
+  }
 }
 
 export interface AgentResult {
@@ -55,4 +122,40 @@ export function parseScheduleInput(v: unknown): ScheduleInput | null {
   if (typeof o.enabled !== 'boolean') return null
   if (o.id !== undefined && (typeof o.id !== 'string' || !SCHEDULE_ID_RE.test(o.id))) return null
   return { ...(o.id ? { id: o.id } : {}), action: o.action, time: o.time, days: (days as number[]).sort((a, b) => a - b), jitter: o.jitter, enabled: o.enabled }
+}
+
+export const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
+
+const MAX_ID = 2_147_483_647
+const isId = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x > 0 && x <= MAX_ID
+
+/** Mã time entry Redmine trong lệnh logtime.delete. */
+export function isEntryId(x: unknown): x is number {
+  return isId(x)
+}
+
+/**
+ * Kiểm tra nội dung lệnh logtime do trang gửi lên. Chỉ giữ các trường cho phép, cắt khoảng trắng thừa.
+ * Giờ từ 0.25 đến 24, làm tròn 2 chữ số. hrmgo kiểm tra lại (ngày trong tháng, project, category).
+ */
+export function parseLogTime(v: unknown): LogTimeInput | null {
+  if (!isObj(v)) return null
+  if (v.issueId !== undefined && v.issueId !== 0 && !isId(v.issueId)) return null
+  if (!isId(v.projectId)) return null
+  if (!str(v.spentOn) || !DATE_RE.test(v.spentOn)) return null
+  if (!num(v.hours) || v.hours < 0.25 || v.hours > 24) return null
+  if (v.activityId !== undefined && v.activityId !== 0 && !isId(v.activityId)) return null
+  if (v.category !== undefined && (!str(v.category) || v.category.length > 100)) return null
+  if (v.comments !== undefined && (!str(v.comments) || v.comments.length > 1000)) return null
+  const category = str(v.category) ? v.category.trim() : ''
+  const comments = str(v.comments) ? v.comments.trim() : ''
+  return {
+    ...(isId(v.issueId) ? { issueId: v.issueId } : {}),
+    projectId: v.projectId,
+    spentOn: v.spentOn,
+    hours: Math.round(v.hours * 100) / 100,
+    ...(isId(v.activityId) ? { activityId: v.activityId } : {}),
+    ...(category ? { category } : {}),
+    ...(comments ? { comments } : {}),
+  }
 }

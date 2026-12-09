@@ -2,8 +2,20 @@
 
 export const SCHEMA_VERSION = 1
 
-export const ACTIONS = ['checkin', 'checkout', 'refresh', 'schedule.save', 'schedule.delete'] as const
+export const ACTIONS = ['checkin', 'checkout', 'refresh', 'schedule.save', 'schedule.delete', 'logtime', 'logtime.delete'] as const
 export type Action = (typeof ACTIONS)[number]
+
+/**
+ * Lệnh gia hạn đăng nhập bằng mật khẩu hrmgo. Cố ý không nằm trong ACTIONS: chỉ /api/auth/renew được đưa lệnh này
+ * vào hàng đợi, /api/command từ chối nó.
+ */
+export const RENEW_ACTION = 'auth.renew'
+
+/** Mật khẩu đã niêm phong (lib/seal.ts): nonce 12 byte và bản mã kèm tag, đều base64url không đệm. */
+export interface Sealed {
+  n: string
+  c: string
+}
 
 export interface Late {
   known: boolean
@@ -112,6 +124,79 @@ export interface Weather {
   updatedAt: string // ISO
 }
 
+/** Pin của máy chạy hrmgo (không có với máy bàn). */
+export interface Battery {
+  percent: number
+  charging: boolean
+  pluggedIn: boolean
+}
+
+/** Tài nguyên máy chạy hrmgo, khớp SystemJSON trong internal/remote/extras.go. */
+export interface SystemInfo {
+  cpu: number // %
+  memUsed: number // byte
+  memTotal: number // byte
+  memPercent: number
+  battery?: Battery
+  at: string // ISO
+}
+
+export interface RmNamed {
+  id: number
+  name: string
+}
+
+/** Time entry Redmine của chính người dùng trong tháng. */
+export interface RmEntry {
+  id: number
+  hours: number
+  spentOn: string // YYYY-MM-DD
+  comments?: string
+  issueId?: number
+  project: RmNamed
+  activity: RmNamed
+  category?: string
+}
+
+/** Task đang giao cho người dùng. */
+export interface RmTask {
+  id: number
+  subject?: string
+  project: RmNamed
+  status?: string
+  activityId?: number
+}
+
+/** Custom field Activity_Category của time entry. */
+export interface RmCategory {
+  name: string
+  options: string[]
+}
+
+/** Dữ liệu Redmine trong snapshot, khớp RedmineJSON. Có error khi hrmgo không hỏi được Redmine. */
+export interface RedmineInfo {
+  user?: string
+  from: string
+  to: string
+  entries: RmEntry[]
+  tasks: RmTask[]
+  category?: RmCategory
+  /** Project nhận giờ nghỉ phép năm. */
+  paidLeave?: RmNamed
+  error?: string
+}
+
+/** Nội dung lệnh logtime, khớp logTimePayload. Không có issueId nghĩa là log thẳng vào project (vd. Paid leave). */
+export interface LogTimeInput {
+  issueId?: number
+  projectId: number
+  spentOn: string // YYYY-MM-DD
+  hours: number
+  activityId?: number
+  category?: string
+  comments?: string
+}
+
 export interface Snapshot {
   v: number
   at: string
@@ -121,21 +206,26 @@ export interface Snapshot {
   today?: Today
   session: SessionInfo
   /**
-   * leaves và holidays phủ từ 31 ngày trước rom đến 	o (đơn nghỉ bắt đầu tháng trước vẫn có thể kéo sang tháng này).
+   * leaves và holidays phủ từ 31 ngày trước `from` đến `to` (đơn nghỉ bắt đầu tháng trước vẫn có thể kéo sang tháng này).
    * Vắng mặt nghĩa là hrmgo bản cũ hoặc không hỏi được HRM: khi đó chỉ dùng row.leave như trước.
    */
   month: { from: string; to: string; rows: Row[]; leaves?: LeaveRec[]; holidays?: HolidayRec[] }
   /** Có từ hrmgo bản có lịch; bản cũ không gửi. */
   schedules?: Schedule[]
   scheduleHistory?: ScheduleLog[]
+  /** Có từ hrmgo bản có màn hình giám sát; bản cũ không gửi. */
+  system?: SystemInfo
+  /** Chỉ có khi hrmgo đã cấu hình Redmine. */
+  redmine?: RedmineInfo
 }
 
 /** Lệnh nằm trong hàng đợi, agent (hrmgo) lấy ra thực hiện. `at` là Unix mili giây. */
 export interface Command {
   id: string
-  action: Action
+  action: Action | typeof RENEW_ACTION
   at: number
-  payload?: ScheduleInput | { id: string }
+  /** schedule.save: ScheduleInput; schedule.delete: { id: string }; logtime: LogTimeInput; logtime.delete: { id: number }; auth.renew: Sealed. */
+  payload?: ScheduleInput | { id: string } | LogTimeInput | { id: number } | Sealed
 }
 
 /** Kết quả lệnh: pending khi agent chưa xử lý. */

@@ -164,10 +164,30 @@ export interface RmIssue {
   updated_on: string
 }
 
+export interface RmCustomFieldValue {
+  id: number
+  name: string
+  value: unknown
+}
+
 export interface RmTimeEntry {
   id: number
   hours: number
   spent_on: string
+  comments?: string
+  issue?: { id: number }
+  project?: Named
+  activity?: Named
+  custom_fields?: RmCustomFieldValue[]
+}
+
+/** Các trường sửa được của một time entry. Task và project giữ nguyên. */
+export interface TimeEntryEdit {
+  spent_on: string
+  hours: number
+  activity_id: number
+  activity_category: string
+  comments: string
 }
 
 export interface SystemInfo {
@@ -309,6 +329,8 @@ export const api = {
   saveRemote: (url: string, secret: string, enabled: boolean) => send<{ ok: true }>('PUT', '/settings/remote', { url, secret, enabled }),
   clearRemote: () => send<{ ok: true }>('DELETE', '/settings/remote'),
   testRemote: () => send<{ ok: true }>('POST', '/remote/test'),
+  /** Link đăng nhập trang từ xa dùng một lần, để hiện thành mã QR. expires_in tính bằng giây. */
+  remoteLoginLink: () => send<{ url: string; expires_in: number }>('POST', '/remote/login-link'),
   rmProjects: () => get<{ projects: RmProject[] }>('/redmine/projects'),
   rmStatuses: () => get<{ statuses: RmStatus[] }>('/redmine/statuses'),
   rmProjectActivities: (projectId: number) => get<{ activities: RmActivity[] }>(`/redmine/projects/${projectId}/activities`),
@@ -319,6 +341,8 @@ export const api = {
   rmCategory: () => get<{ field: RmCategoryField | null }>('/redmine/activity_category'),
   rmLogTime: (e: NewTimeEntry) => send<{ ok: true; id: number }>('POST', '/redmine/time_entries', e),
   rmLogTimeBulk: (entries: NewTimeEntry[]) => send<{ results: BulkResult[] }>('POST', '/redmine/time_entries/bulk', { entries }),
+  rmUpdateTimeEntry: (id: number, e: TimeEntryEdit) => send<{ ok: true }>('PUT', `/redmine/time_entries/${id}`, e),
+  rmDeleteTimeEntry: (id: number) => send<{ ok: true }>('DELETE', `/redmine/time_entries/${id}`),
   schedules: () => get<{ schedules: Schedule[]; history: ScheduleLog[] }>('/schedules'),
   createSchedule: (s: ScheduleInput) => send<{ schedule: Schedule }>('POST', '/schedules', s),
   updateSchedule: (id: string, s: ScheduleInput) => send<{ schedule: Schedule }>('PUT', `/schedules/${encodeURIComponent(id)}`, s),

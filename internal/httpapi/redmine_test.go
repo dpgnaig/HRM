@@ -174,6 +174,81 @@ func TestRedmineLogTime(t *testing.T) {
 	}
 }
 
+func TestRedmineEditTimeEntry(t *testing.T) {
+	e := newEnv(t, app.Options{})
+	o := e.owner(t)
+	e.setRedmine(t, o)
+
+	// issue_id trong body bị bỏ qua: sửa không được đổi task.
+	edit := map[string]any{"issue_id": 555, "spent_on": "2026-12-08", "hours": 3.5, "activity_id": 10, "activity_category": "Test", "comments": "sửa"}
+	if w := o.do("PUT", "/api/redmine/time_entries/42", edit, true); w.Code != 200 {
+		t.Fatalf("sửa = %d %s", w.Code, w.Body)
+	}
+	got := e.rm.UpdatedEntries()
+	if len(got) != 1 || got[0].ID != 42 {
+		t.Fatalf("Redmine nhận %v", got)
+	}
+	te := got[0].Entry
+	if te["hours"] != 3.5 || te["spent_on"] != "2026-12-08" || te["activity_id"] != float64(10) || te["comments"] != "sửa" {
+		t.Fatalf("time_entry = %v", te)
+	}
+	for _, k := range []string{"issue_id", "project_id"} {
+		if _, ok := te[k]; ok {
+			t.Errorf("sửa không được gửi %s: %v", k, te)
+		}
+	}
+	if cf, _ := te["custom_fields"].([]any); len(cf) != 1 || cf[0].(map[string]any)["id"] != float64(33) || cf[0].(map[string]any)["value"] != "Test" {
+		t.Fatalf("custom_fields = %v", te["custom_fields"])
+	}
+
+	// Dữ liệu sai hoặc id sai bị chặn ở server.
+	bad := map[string]any{}
+	for k, v := range edit {
+		bad[k] = v
+	}
+	bad["hours"] = 0
+	if w := o.do("PUT", "/api/redmine/time_entries/42", bad, true); w.Code != 400 {
+		t.Errorf("giờ 0 = %d %s, muốn 400", w.Code, w.Body)
+	}
+	for _, id := range []string{"0", "-1", "abc"} {
+		if w := o.do("PUT", "/api/redmine/time_entries/"+id, edit, true); w.Code != 400 {
+			t.Errorf("id %s = %d, muốn 400", id, w.Code)
+		}
+	}
+	if n := len(e.rm.UpdatedEntries()); n != 1 {
+		t.Fatalf("Redmine nhận %d lần sửa, muốn 1", n)
+	}
+
+	// Lỗi của Redmine.
+	if w := o.do("PUT", "/api/redmine/time_entries/999", edit, true); w.Code != 400 || !strings.Contains(w.Body.String(), "không tìm thấy") {
+		t.Errorf("entry không có = %d %s", w.Code, w.Body)
+	}
+	if w := o.do("PUT", "/api/redmine/time_entries/998", edit, true); w.Code != 400 || !strings.Contains(w.Body.String(), "không cho sửa") {
+		t.Errorf("entry bị khoá = %d %s", w.Code, w.Body)
+	}
+	e.rm.FailDate = "2026-12-08"
+	if w := o.do("PUT", "/api/redmine/time_entries/42", edit, true); w.Code != 502 || !strings.Contains(w.Body.String(), "Spent on is invalid") {
+		t.Errorf("Redmine từ chối = %d %s", w.Code, w.Body)
+	}
+
+	// Xoá.
+	if w := o.do("DELETE", "/api/redmine/time_entries/42", nil, false); w.Code != 403 {
+		t.Errorf("xoá thiếu header CSRF = %d, muốn 403", w.Code)
+	}
+	if w := o.do("DELETE", "/api/redmine/time_entries/42", nil, true); w.Code != 200 {
+		t.Fatalf("xoá = %d %s", w.Code, w.Body)
+	}
+	if d := e.rm.DeletedEntries(); len(d) != 1 || d[0] != 42 {
+		t.Fatalf("Redmine xoá %v", d)
+	}
+	if w := o.do("DELETE", "/api/redmine/time_entries/999", nil, true); w.Code != 400 {
+		t.Errorf("xoá entry không có = %d %s", w.Code, w.Body)
+	}
+	if w := o.do("DELETE", "/api/redmine/time_entries/abc", nil, true); w.Code != 400 {
+		t.Errorf("xoá id sai = %d", w.Code)
+	}
+}
+
 func TestRedmineKeyRevoked(t *testing.T) {
 	e := newEnv(t, app.Options{})
 	o := e.owner(t)

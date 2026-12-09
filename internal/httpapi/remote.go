@@ -18,6 +18,14 @@ type RemoteAgent interface {
 	Test(ctx context.Context) error
 }
 
+// RemoteLinker tạo link đăng nhập dùng một lần cho trang từ xa. Agent thật có; fake trong test có thể không.
+type RemoteLinker interface {
+	LoginLink(ctx context.Context) (string, error)
+}
+
+// remoteLinkTTL là hạn dùng (giây) của link đăng nhập, khớp với /api/agent/login trên trang từ xa.
+const remoteLinkTTL = 180
+
 // remoteJSON là cấu hình và tình trạng kết nối điều khiển từ xa. Không chứa mã bí mật.
 func (s *Server) remoteJSON() gin.H {
 	st := s.svc.RemoteState()
@@ -69,4 +77,30 @@ func (s *Server) testRemote(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// remoteLoginLink tạo link đăng nhập dùng một lần để giao diện web hiện thành mã QR.
+// Chỉ người đã đăng nhập giao diện web gọi được; link nằm trong phản hồi no-store và không ghi vào log.
+func (s *Server) remoteLoginLink(c *gin.Context) {
+	l, ok := s.Remote.(RemoteLinker)
+	if !ok {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "điều khiển từ xa chưa khả dụng"})
+		return
+	}
+	if !s.svc.RemoteConfig().Enabled {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "hãy lưu và bật điều khiển từ xa trước"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 25*time.Second)
+	defer cancel()
+	link, err := l.LoginLink(ctx)
+	if err != nil {
+		if _, ok := app.IsUserError(err); ok {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"url": link, "expires_in": remoteLinkTTL})
 }

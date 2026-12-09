@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers'
-import { COOKIE, cookieOptions, SESSION_HOURS, sha256Hex, signSession } from '@/lib/auth'
+import { COOKIE, COOKIE_MAX_AGE, cookieOptions, sha256Hex, signSession } from '@/lib/auth'
 import { clientIp, fail, json, sameOrigin } from '@/lib/guard'
 import { allow } from '@/lib/ratelimit'
 import { K, redis } from '@/lib/redis'
@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     const hit = await redis().getdel(K.login(sha256Hex(token)))
     if (hit === null) return json({ error: 'Link đã hết hạn hoặc đã dùng. Gửi /login cho bot để lấy link mới' }, 401)
 
-    ;(await cookies()).set(COOKIE, await signSession(), { ...cookieOptions(), maxAge: SESSION_HOURS * 3600 })
+    ;(await cookies()).set(COOKIE, await signSession(), { ...cookieOptions(), maxAge: COOKIE_MAX_AGE })
     return json({ ok: true })
   } catch (e) {
     return fail(e)

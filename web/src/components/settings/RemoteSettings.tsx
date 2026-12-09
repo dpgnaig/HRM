@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Actions, Panel } from '@/components/settings/Panel'
+import { RemoteQr } from '@/components/settings/RemoteQr'
 import { api } from '@/lib/api'
 import { fmtDateTime } from '@/lib/format'
 import { useAppState } from '@/hooks/useAppState'
@@ -129,13 +130,20 @@ export function RemoteSettings() {
         </Actions>
       </Panel>
 
+      {r.enabled && r.has_secret && <RemoteQr disabled={dirty} />}
+
       <Panel title="Cách dùng">
         <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
           <li>Lưu cấu hình ở trên và bật.</li>
           <li>
-            Gửi <code>/login</code> cho bot Telegram để nhận link đăng nhập dùng một lần (hết hạn sau 3 phút).
+            Gửi <code>/login</code> cho bot Telegram, hoặc bấm Tạo mã QR ở trên rồi quét bằng điện thoại, để nhận link đăng nhập dùng một lần
+            (hết hạn sau 3 phút).
           </li>
           <li>Mở link trên điện thoại hoặc máy khác, bấm Đăng nhập. Trang cho phép check-in, check-out và xem trạng thái.</li>
+          <li>
+            Đăng nhập giữ được 30 ngày. Hết hạn thì trong 30 ngày tiếp theo trang chỉ hỏi mật khẩu hrmgo (mật khẩu giao diện này) để gia hạn;
+            quá thời hạn đó phải lấy link mới.
+          </li>
           <li>Máy chạy hrmgo cần bật và đang giữ session HRM. Trang không mở thì hrmgo hỏi lệnh mỗi 20 giây, đang mở thì mỗi 2 giây.</li>
         </ol>
       </Panel>

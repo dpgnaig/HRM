@@ -23,7 +23,9 @@ type Server struct {
 	revoked  bool
 	Created  []map[string]any // time_entry của các lần POST thành công
 	Queries  []string         // "METHOD path?query" của mọi request
-	FailDate string           // POST có spent_on này sẽ bị từ chối (422)
+	FailDate string           // POST hoặc PUT có spent_on này sẽ bị từ chối (422)
+	Updated  []Update         // các lần PUT thành công
+	Deleted  []int            // id của các lần DELETE thành công
 	// Projects và Issues là số phần tử trả về, để thử phân trang.
 	Projects, Issues int
 	// AllowCustomFields: true thì /custom_fields.json trả danh sách, ngược lại 403 như tài khoản thường.
@@ -57,6 +59,32 @@ func (f *Server) CreatedEntries() []map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]map[string]any(nil), f.Created...)
+}
+
+// Update là một lần sửa time entry.
+type Update struct {
+	ID    int
+	Entry map[string]any // time_entry trong body PUT
+}
+
+// Id time entry đặc biệt khi PUT hoặc DELETE: MissingEntry trả 404, LockedEntry trả 403.
+const (
+	MissingEntry = 999
+	LockedEntry  = 998
+)
+
+// UpdatedEntries trả về bản sao các lần sửa time entry.
+func (f *Server) UpdatedEntries() []Update {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Update(nil), f.Updated...)
+}
+
+// DeletedEntries trả về bản sao id các time entry đã xoá.
+func (f *Server) DeletedEntries() []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]int(nil), f.Deleted...)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -159,6 +187,38 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 		id := 500 + len(f.Created)
 		f.mu.Unlock()
 		writeJSON(w, 201, map[string]any{"time_entry": map[string]any{"id": id}})
+	case strings.HasPrefix(p, "/time_entries/") && strings.HasSuffix(p, ".json") && (r.Method == http.MethodPut || r.Method == http.MethodDelete):
+		id, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(p, "/time_entries/"), ".json"))
+		switch {
+		case err != nil || id == MissingEntry:
+			writeJSON(w, 404, map[string]any{"errors": []string{"not found"}})
+			return
+		case id == LockedEntry:
+			writeJSON(w, 403, map[string]any{"errors": []string{"Forbidden"}})
+			return
+		}
+		if r.Method == http.MethodDelete {
+			f.mu.Lock()
+			f.Deleted = append(f.Deleted, id)
+			f.mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		var body struct {
+			TimeEntry map[string]any `json:"time_entry"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"errors": []string{"bad json"}})
+			return
+		}
+		if f.FailDate != "" && body.TimeEntry["spent_on"] == f.FailDate {
+			writeJSON(w, 422, map[string]any{"errors": []string{"Spent on is invalid"}})
+			return
+		}
+		f.mu.Lock()
+		f.Updated = append(f.Updated, Update{ID: id, Entry: body.TimeEntry})
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
 	case p == "/redirect/users/current.json":
 		http.Redirect(w, r, "https://evil.example/users/current.json", http.StatusFound)
 	default:

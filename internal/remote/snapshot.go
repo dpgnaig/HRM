@@ -25,6 +25,10 @@ type Snapshot struct {
 	// Lịch tự động và lịch sử chạy. Luôn có (mảng rỗng nếu chưa đặt); trang từ xa bản cũ bỏ qua hai trường này.
 	Schedules       []app.ScheduleView `json:"schedules"`
 	ScheduleHistory []app.ScheduleLog  `json:"scheduleHistory"`
+	// System là CPU, RAM, pin của máy chạy hrmgo (card Monitor). Bỏ nếu hệ điều hành không hỗ trợ.
+	System *SystemJSON `json:"system,omitempty"`
+	// Redmine là dữ liệu cho trang Log time. Bỏ nếu chưa cấu hình Redmine. Trang từ xa bản cũ bỏ qua hai trường này.
+	Redmine *RedmineJSON `json:"redmine,omitempty"`
 }
 
 // TodayJSON là chấm công hôm nay.
@@ -116,6 +120,9 @@ func (a *Agent) buildSnapshot() *Snapshot {
 		snap.Session = SessionJSON{State: info.State, Since: &info.Since, LastOK: info.LastOK, ExpiredAt: info.ExpiredAt,
 			LastError: info.LastError, Interval: info.Interval}
 	}
+	// Máy và Redmine không phụ thuộc HRM: vẫn gửi khi session HRM hết hạn.
+	snap.System = readSystem(now)
+	snap.Redmine = a.redmineSnapshot(now)
 
 	st, err := a.svc.Status()
 	if err != nil {
@@ -144,7 +151,7 @@ func (a *Agent) buildSnapshot() *Snapshot {
 		for _, e := range es {
 			snap.Month.Rows = append(snap.Month.Rows, RowJSON{
 				Date: hrm.NormalizeDate(e.Date), In: clean(e.In), Out: clean(e.Out),
-				StatusIn: e.StatusIn, StatusOut: e.StatusOut, Leave: clean(e.Leave),
+				StatusIn: e.StatusIn, StatusOut: e.StatusOut, Leave: normLeave(e.Leave),
 			})
 		}
 	}

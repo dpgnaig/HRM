@@ -19,6 +19,8 @@ const LABEL: Record<Action, string> = {
   refresh: 'làm mới',
   'schedule.save': 'lưu lịch hẹn',
   'schedule.delete': 'xoá lịch hẹn',
+  logtime: 'log time',
+  'logtime.delete': 'xoá time entry',
 }
 
 /** Giữ trạng thái dùng chung cho mọi tab: polling snapshot, đồng hồ, gửi lệnh. Layout không bị dựng lại khi đổi tab. */

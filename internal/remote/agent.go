@@ -3,7 +3,9 @@
 // hrmgo chạy sau tường lửa công ty nên không nhận kết nối vào được. Agent này chỉ gọi RA ngoài (HTTPS):
 // định kỳ POST /api/agent/sync để đẩy ảnh chụp trạng thái và nhận lệnh chờ sẵn. Vercel lưu ảnh chụp và lệnh
 // trong Upstash Redis; hrmgo không ghi file nào và không nói chuyện trực tiếp với Redis.
-// Lệnh gồm checkin, checkout, refresh, schedule.save và schedule.delete; mọi lệnh đều qua app.Service nên dùng đúng kiểm tra như web và bot.
+// Lệnh gồm checkin, checkout, refresh, schedule.save, schedule.delete, logtime, logtime.delete và auth.renew
+// (trang hỏi lại mật khẩu hrmgo để gia hạn đăng nhập, xem renew.go);
+// mọi lệnh đều qua app.Service nên dùng đúng kiểm tra như web và bot.
 package remote
 
 import (
@@ -45,7 +47,8 @@ type Command struct {
 	ID     string `json:"id"`
 	Action string `json:"action"`
 	At     int64  `json:"at"` // Unix mili giây lúc trang tạo lệnh
-	// Payload chỉ có ở lệnh schedule.*: ScheduleInput (save) hoặc {"id": "..."} (delete).
+	// Payload chỉ có ở lệnh schedule.* và logtime*: ScheduleInput (schedule.save), {"id": "..."} (schedule.delete),
+	// logTimePayload (logtime) hoặc {"id": số} (logtime.delete).
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
@@ -89,6 +92,9 @@ type Agent struct {
 	leaves   leaveSource
 	holidays holidaySource
 	cal      calCache
+	rm       rmCache // dữ liệu Redmine cho snapshot, chỉ dùng trong goroutine của run
+
+	renew renewLimiter // đếm lần nhập sai mật khẩu khi gia hạn đăng nhập từ xa
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -293,6 +299,12 @@ func (a *Agent) exec(c Command) Result {
 		return a.execScheduleSave(c, res)
 	case actScheduleDelete:
 		return a.execScheduleDelete(c, res)
+	case actLogTime:
+		return a.execLogTime(c, res)
+	case actLogTimeDelete:
+		return a.execLogTimeDelete(c, res)
+	case actAuthRenew:
+		return a.execRenew(c, res)
 	case "refresh":
 		if _, err := a.svc.CheckSession(); err != nil {
 			res.Message = friendly(err)

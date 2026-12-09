@@ -132,6 +132,12 @@ func (s *Service) Login(password, ip string) (string, error) {
 	return tok, nil
 }
 
+// VerifyPassword chỉ kiểm tra mật khẩu web, không tạo phiên. Dùng khi trang điều khiển từ xa xin gia hạn đăng nhập.
+func (s *Service) VerifyPassword(pw string) bool {
+	stored, _ := s.st.Get(kPassword)
+	return stored != "" && pw != "" && checkPassword(stored, pw)
+}
+
 // ChangePassword đổi mật khẩu, huỷ mọi phiên cũ và trả về phiên mới cho người vừa đổi.
 func (s *Service) ChangePassword(current, next string) (string, error) {
 	stored, _ := s.st.Get(kPassword)

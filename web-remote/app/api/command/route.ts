@@ -3,7 +3,7 @@ import { isLoggedIn } from '@/lib/auth'
 import { fail, json, sameOrigin } from '@/lib/guard'
 import { allow } from '@/lib/ratelimit'
 import { K, redis } from '@/lib/redis'
-import { isAction, parseScheduleInput, SCHEDULE_ID_RE } from '@/lib/validate'
+import { isAction, isEntryId, parseLogTime, parseScheduleInput, SCHEDULE_ID_RE } from '@/lib/validate'
 import type { Command, CommandResult } from '@/lib/types'
 
 /** Đưa lệnh vào hàng đợi cho agent. Trả id để hỏi kết quả ở /api/command/[id]. */
@@ -18,6 +18,7 @@ export async function POST(req: Request) {
 
     // Lệnh về lịch mang theo nội dung, kiểm tra chặt ở đây; hrmgo kiểm tra lại lần nữa.
     let body: Command['payload']
+    let lock: string = action
     if (action === 'schedule.save') {
       const input = parseScheduleInput(payload)
       if (!input) return json({ error: 'Nội dung lịch không hợp lệ' }, 400)
@@ -26,11 +27,23 @@ export async function POST(req: Request) {
       const id = (payload as { id?: unknown } | null)?.id
       if (typeof id !== 'string' || !SCHEDULE_ID_RE.test(id)) return json({ error: 'Mã lịch không hợp lệ' }, 400)
       body = { id }
+    } else if (action === 'logtime') {
+      const input = parseLogTime(payload)
+      if (!input) return json({ error: 'Nội dung log time không hợp lệ' }, 400)
+      body = input
+      // Chỉ chặn bản ghi trùng hệt (cùng ngày, task/project, số giờ); log hai task khác nhau trong ngày vẫn được.
+      const target = input.issueId ? `i${input.issueId}` : `p${input.projectId}`
+      lock = `logtime:${input.spentOn}:${target}:${input.hours}`
+    } else if (action === 'logtime.delete') {
+      const entryId = (payload as { id?: unknown } | null)?.id
+      if (!isEntryId(entryId)) return json({ error: 'Mã time entry không hợp lệ' }, 400)
+      body = { id: entryId }
+      lock = `logtime.delete:${entryId}`
     }
 
     const r = redis()
-    // Chống bấm hai lần: check-in/out chỉ cho một lệnh cùng loại trong 15 giây.
-    if (action !== 'refresh' && (await r.set(K.inflight(action), 1, { nx: true, ex: 15 })) === null) {
+    // Chống bấm hai lần: mỗi khoá (loại lệnh, hoặc đúng bản ghi với log time) chỉ cho một lệnh trong 15 giây.
+    if (action !== 'refresh' && (await r.set(K.inflight(lock), 1, { nx: true, ex: 15 })) === null) {
       return json({ error: 'Lệnh này đang được xử lý, đợi kết quả' }, 409)
     }
 

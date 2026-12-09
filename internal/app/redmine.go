@@ -330,7 +330,7 @@ type BulkResult struct {
 const MaxBulk = 100
 
 func buildEntry(in TimeEntryInput, cat *redmine.CategoryField) (redmine.NewTimeEntry, error) {
-	e := redmine.NewTimeEntry{SpentOn: in.SpentOn, Hours: in.Hours, ActivityID: in.ActivityID}
+	var e redmine.NewTimeEntry
 	if in.IssueID > 0 {
 		e.IssueID = in.IssueID
 	} else if in.ProjectID > 0 {
@@ -338,21 +338,27 @@ func buildEntry(in TimeEntryInput, cat *redmine.CategoryField) (redmine.NewTimeE
 	} else {
 		return e, Errorf("cần chọn task hoặc project")
 	}
+	return e, fillEntry(&e, in, cat)
+}
+
+// fillEntry kiểm tra và điền các trường dùng chung cho tạo và sửa: ngày, giờ, activity, category, ghi chú.
+func fillEntry(e *redmine.NewTimeEntry, in TimeEntryInput, cat *redmine.CategoryField) error {
 	if !hrm.ValidDate(in.SpentOn) {
-		return e, Errorf("ngày phải có dạng YYYY-MM-DD")
+		return Errorf("ngày phải có dạng YYYY-MM-DD")
 	}
 	if !(in.Hours > 0 && in.Hours <= 24) {
-		return e, Errorf("số giờ phải trong khoảng (0, 24]")
+		return Errorf("số giờ phải trong khoảng (0, 24]")
 	}
 	if in.ActivityID <= 0 {
-		return e, Errorf("cần chọn Activity")
+		return Errorf("cần chọn Activity")
 	}
+	e.SpentOn, e.Hours, e.ActivityID = in.SpentOn, in.Hours, in.ActivityID
 	if cat != nil {
 		if in.Category == "" {
-			return e, Errorf("cần chọn %s", cat.Name)
+			return Errorf("cần chọn %s", cat.Name)
 		}
 		if len(cat.Options) > 0 && !contains(cat.Options, in.Category) {
-			return e, Errorf("%s %q không hợp lệ", cat.Name, in.Category)
+			return Errorf("%s %q không hợp lệ", cat.Name, in.Category)
 		}
 		e.CategoryFieldID, e.Category = cat.ID, in.Category
 	}
@@ -360,7 +366,7 @@ func buildEntry(in TimeEntryInput, cat *redmine.CategoryField) (redmine.NewTimeE
 	if utf8.RuneCountInString(e.Comments) > 1024 {
 		e.Comments = string([]rune(e.Comments)[:1024])
 	}
-	return e, nil
+	return nil
 }
 
 func contains(list []string, v string) bool {
@@ -442,4 +448,63 @@ func target(e redmine.NewTimeEntry) string {
 		return "task #" + strconv.Itoa(e.IssueID)
 	}
 	return "project #" + strconv.Itoa(e.ProjectID)
+}
+
+// UpdateTimeEntry sửa time entry id: ngày, giờ, activity, category, ghi chú. Task và project giữ nguyên
+// (IssueID và ProjectID của in bị bỏ qua).
+func (s *Service) UpdateTimeEntry(id int, in TimeEntryInput) error {
+	if id <= 0 {
+		return Errorf("time entry không hợp lệ")
+	}
+	c, err := s.redmineClient()
+	if err != nil {
+		return err
+	}
+	cat, err := s.RedmineCategory()
+	if err != nil {
+		return err
+	}
+	var e redmine.NewTimeEntry
+	if err := fillEntry(&e, in, cat); err != nil {
+		return err
+	}
+	if err := c.UpdateTimeEntry(id, e); err != nil {
+		err = entryErr(err)
+		s.note("warn", "redmine", "sửa time entry #%d lỗi: %v", id, err)
+		return err
+	}
+	s.note("info", "redmine", "đã sửa time entry #%d: %gh ngày %s", id, e.Hours, e.SpentOn)
+	return nil
+}
+
+// DeleteTimeEntry xoá time entry id.
+func (s *Service) DeleteTimeEntry(id int) error {
+	if id <= 0 {
+		return Errorf("time entry không hợp lệ")
+	}
+	c, err := s.redmineClient()
+	if err != nil {
+		return err
+	}
+	if err := c.DeleteTimeEntry(id); err != nil {
+		err = entryErr(err)
+		s.note("warn", "redmine", "xoá time entry #%d lỗi: %v", id, err)
+		return err
+	}
+	s.note("info", "redmine", "đã xoá time entry #%d", id)
+	return nil
+}
+
+// entryErr đổi lỗi 404 và 403 của Redmine khi sửa hoặc xoá time entry thành thông báo dễ hiểu.
+func entryErr(err error) error {
+	var re *redmine.Error
+	if errors.As(err, &re) {
+		switch re.Status {
+		case 404:
+			return Errorf("không tìm thấy time entry, có thể đã bị xoá")
+		case 403:
+			return Errorf("Redmine không cho sửa time entry này (không có quyền hoặc kỳ log time đã khoá)")
+		}
+	}
+	return err
 }

@@ -6,6 +6,7 @@ import { useApp } from '@/components/app-context'
 import { delay, ENTER, NAV_H, Page, statusText, StatusPill } from '@/components/common'
 import { MonthStats } from '@/components/today/MonthStats'
 import { NextSchedule } from '@/components/today/NextSchedule'
+import { SystemCard } from '@/components/today/SystemCard'
 import { WeatherCard } from '@/components/today/WeatherCard'
 import { WorkProgress } from '@/components/today/WorkProgress'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -22,6 +23,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { isLateStatus, shownStatus } from '@/lib/attendance'
 import { fmtLate, freshness } from '@/lib/format'
 import { fmtDateHeading } from '@/lib/today'
 import { cn } from '@/lib/utils'
@@ -48,6 +50,10 @@ export function TodayView() {
   const t = snap?.today
   const worked = t && t.checkIn ? t.workedSec + (t.checkOut ? 0 : Math.floor(age)) : 0
   const locked = busy !== null
+  // Trạng thái HRM chỉ hiện khi có ý nghĩa; nhãn muộn đã thể hiện bằng badge riêng thì không lặp lại.
+  const rawIn = shownStatus(t?.statusIn)
+  const statusIn = rawIn && !(t?.late.known && t.checkIn && isLateStatus(rawIn)) ? rawIn : ''
+  const statusOut = shownStatus(t?.statusOut)
 
   function ask(action: ConfirmAction) {
     setConfirmAction(action)
@@ -106,11 +112,11 @@ export function TodayView() {
                       {t.late.late ? `Muộn ${fmtLate(t.late.minutes)}` : 'Đúng giờ'}
                     </Badge>
                   )}
-                  {t.statusIn && <Badge variant="outline">{t.statusIn}</Badge>}
+                  {statusIn && <Badge variant="outline">{statusIn}</Badge>}
                 </TimeCell>
                 <TimeCell label="Ra" value={t.checkOut}>
                   {t.checkIn && !t.checkOut && <Badge variant="secondary">Chưa check-out</Badge>}
-                  {t.statusOut && <Badge variant="outline">{t.statusOut}</Badge>}
+                  {statusOut && <Badge variant="outline">{statusOut}</Badge>}
                 </TimeCell>
               </div>
               {t.workStart && <p className="text-xs text-muted-foreground">Giờ vào làm {t.workStart}</p>}
@@ -121,6 +127,7 @@ export function TodayView() {
         )}
 
         {snap && <WeatherCard className={ENTER} style={delay(2)} />}
+        {snap?.system && <SystemCard info={snap.system} className={ENTER} style={delay(2)} />}
         {snap && <NextSchedule schedules={snap.schedules} history={snap.scheduleHistory} nowMs={now} className={ENTER} style={delay(3)} />}
         {snap && <MonthStats snap={snap} className={ENTER} style={delay(4)} />}
       </Page>

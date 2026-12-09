@@ -32,6 +32,10 @@ export const api = {
   result: (id: string) => call<CommandResult>(`/api/command/${id}`),
   login: (token: string) => call<{ ok: true }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ token }) }),
   requestLogin: () => call<{ ok: true }>('/api/auth/request', { method: 'POST' }),
+  /** valid: còn hạn; renewable: hết hạn nhưng gia hạn được bằng mật khẩu hrmgo; none: cần link /login mới. */
+  session: () => call<{ state: 'valid' | 'renewable' | 'none' }>('/api/auth/session'),
+  renew: (password: string) => call<{ ok: true }>('/api/auth/renew', { method: 'POST', body: JSON.stringify({ password }) }),
+  renewStatus: () => call<{ state: 'pending' | 'ok' | 'error'; message: string }>('/api/auth/renew'),
   /** Không truyền toạ độ thì server ước lượng theo IP. */
   weather: (lat?: number, lon?: number) =>
     call<Weather>(lat === undefined || lon === undefined ? '/api/weather' : `/api/weather?lat=${lat}&lon=${lon}`),

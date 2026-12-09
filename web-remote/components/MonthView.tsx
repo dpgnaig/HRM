@@ -7,7 +7,7 @@ import { CheckInChart } from '@/components/CheckInChart'
 import { delay, ENTER, Page } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { fmtMinutes, monthPoints, summarize } from '@/lib/attendance'
+import { fmtMinutes, isLateStatus, leaveText, monthPoints, summarize } from '@/lib/attendance'
 import { fmtDay } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -80,7 +80,8 @@ export function MonthView() {
             <ul className="-my-1 divide-y">
               {[...rows].reverse().map((r, i) => {
                 const p = points.find((x) => x.day === r.date.slice(0, 10))
-                const late = p ? p.late : /late/i.test(r.statusIn ?? '') && !r.leave
+                const onLeave = p ? p.leaves.length > 0 || p.leave !== '' : leaveText(r.leave) !== ''
+                const late = p ? p.late : isLateStatus(r.statusIn ?? '') && !onLeave
                 const content = (
                   <>
                     <span className="w-12 shrink-0 text-left text-sm text-muted-foreground tabular-nums">{fmtDay(r.date)}</span>
@@ -88,7 +89,7 @@ export function MonthView() {
                       {r.in || '--:--'} → {r.out || '--:--'}
                     </span>
                     {late && <Badge variant="destructive">Muộn</Badge>}
-                    {r.leave && <Badge variant="secondary" className="bg-sky-500/15 text-sky-700 dark:text-sky-400">Nghỉ phép</Badge>}
+                    {onLeave && <Badge variant="secondary" className="bg-sky-500/15 text-sky-700 dark:text-sky-400">Nghỉ phép</Badge>}
                   </>
                 )
                 return (
