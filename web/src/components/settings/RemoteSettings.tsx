@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Actions, Panel } from '@/components/settings/Panel'
 import { RemoteQr } from '@/components/settings/RemoteQr'
+import { RemoteRevoke } from '@/components/settings/RemoteRevoke'
 import { api } from '@/lib/api'
 import { fmtDateTime } from '@/lib/format'
 import { useAppState } from '@/hooks/useAppState'
@@ -132,6 +133,8 @@ export function RemoteSettings() {
 
       {r.enabled && r.has_secret && <RemoteQr disabled={dirty} />}
 
+      {r.has_secret && <RemoteRevoke />}
+
       <Panel title="Cách dùng">
         <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
           <li>Lưu cấu hình ở trên và bật.</li>
@@ -141,8 +144,12 @@ export function RemoteSettings() {
           </li>
           <li>Mở link trên điện thoại hoặc máy khác, bấm Đăng nhập. Trang cho phép check-in, check-out và xem trạng thái.</li>
           <li>
-            Đăng nhập giữ được 30 ngày. Hết hạn thì trong 30 ngày tiếp theo trang chỉ hỏi mật khẩu hrmgo (mật khẩu giao diện này) để gia hạn;
+            Đăng nhập tự gia hạn 30 ngày mỗi lần mở trang. Bỏ không mở quá 30 ngày thì trong 30 ngày tiếp theo trang chỉ hỏi mật khẩu hrmgo (mật khẩu giao diện này) để gia hạn;
             quá thời hạn đó phải lấy link mới.
+          </li>
+          <li>
+            Mất điện thoại hoặc nghi lộ link đăng nhập: bấm Đăng xuất mọi thiết bị ở trên hoặc gửi <code>/logout_all</code> cho bot. Mọi phiên bị huỷ, kể cả
+            phiên đang chờ gia hạn bằng mật khẩu.
           </li>
           <li>Máy chạy hrmgo cần bật và đang giữ session HRM. Trang không mở thì hrmgo hỏi lệnh mỗi 20 giây, đang mở thì mỗi 2 giây.</li>
         </ol>

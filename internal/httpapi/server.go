@@ -126,6 +126,7 @@ func (s *Server) Handler() http.Handler {
 	auth.DELETE("/settings/remote", s.clearRemote)
 	auth.POST("/remote/test", s.testRemote)
 	auth.POST("/remote/login-link", s.remoteLoginLink)
+	auth.POST("/remote/revoke", s.remoteRevoke)
 	auth.PUT("/settings/interval", s.saveInterval)
 	auth.PUT("/settings/work-start", s.saveWorkStart)
 	auth.PUT("/cookie", s.cookie)

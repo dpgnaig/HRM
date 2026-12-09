@@ -331,6 +331,8 @@ export const api = {
   testRemote: () => send<{ ok: true }>('POST', '/remote/test'),
   /** Link đăng nhập trang từ xa dùng một lần, để hiện thành mã QR. expires_in tính bằng giây. */
   remoteLoginLink: () => send<{ url: string; expires_in: number }>('POST', '/remote/login-link'),
+  /** Đăng xuất mọi thiết bị khỏi trang từ xa; muốn vào lại phải lấy link /login mới. */
+  remoteRevoke: () => send<{ ok: true }>('POST', '/remote/revoke'),
   rmProjects: () => get<{ projects: RmProject[] }>('/redmine/projects'),
   rmStatuses: () => get<{ statuses: RmStatus[] }>('/redmine/statuses'),
   rmProjectActivities: (projectId: number) => get<{ activities: RmActivity[] }>(`/redmine/projects/${projectId}/activities`),

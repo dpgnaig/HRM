@@ -34,7 +34,7 @@ Redis chỉ được truy cập từ Vercel, hrmgo không nói chuyện trực t
 
 3. **hrmgo**: mở Cài đặt > Điều khiển từ xa, nhập địa chỉ trang (`https://<project>.vercel.app`) và `AGENT_SECRET`, bật rồi bấm Kiểm tra kết nối.
 
-4. **Đăng nhập**: gửi `/login` cho bot Telegram, mở link nhận được (dùng một lần, hết hạn sau 3 phút). Cookie đăng nhập sống 12 giờ.
+4. **Đăng nhập**: gửi `/login` cho bot Telegram, mở link nhận được (dùng một lần, hết hạn sau 3 phút). Phiên đăng nhập 30 ngày và tự gia hạn mỗi lần bạn mở trang. Bỏ không mở quá 30 ngày thì trang hỏi mật khẩu hrmgo (mật khẩu giao diện web) để gia hạn; quá 60 ngày thì cần link `/login` mới. Mất điện thoại hoặc nghi lộ link: gửi `/logout_all` cho bot hoặc bấm **Đăng xuất mọi thiết bị** trong Cài đặt > Điều khiển từ xa của hrmgo; mọi phiên bị huỷ, kể cả phiên đang chờ gia hạn bằng mật khẩu.
 
 ## Test local
 

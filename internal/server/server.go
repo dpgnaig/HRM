@@ -45,6 +45,7 @@ func Run(cfg config.Config) error {
 
 	agent := remote.New(svc)
 	mgr.Login = agent.LoginLink
+	mgr.Revoke = agent.RevokeSessions
 	svc.OnRemoteChange(agent.Reload)
 
 	svc.Start()

@@ -14,6 +14,7 @@ export class FakeRedis {
     if (o?.ex) this.ttl.set(k, o.ex)
     return 'OK'
   }
+  async mget(...keys: string[]) { return keys.map((k) => this.clone(this.kv.get(k) ?? null)) }
   async getdel(k: string) { const v = this.kv.get(k) ?? null; this.kv.delete(k); return v }
   async incr(k: string) { const n = ((this.kv.get(k) as number) ?? 0) + 1; this.kv.set(k, n); return n }
   async expire(k: string, s: number) { this.ttl.set(k, s); return 1 }

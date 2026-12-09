@@ -26,6 +26,8 @@ type Manager struct {
 	done   chan struct{}
 	// Login tạo link đăng nhập trang điều khiển từ xa cho lệnh /login. Đặt trước khi gọi Reload.
 	Login func(context.Context) (string, error)
+	// Revoke đăng xuất mọi thiết bị khỏi trang điều khiển từ xa cho lệnh /logout_all. Đặt trước khi gọi Reload.
+	Revoke func(context.Context) error
 
 	token string                  // token của vòng đang chạy
 	seen  map[int64]telegram.Chat // các chat đã nhắn cho bot, để gợi ý chat ID
@@ -180,6 +182,6 @@ func (m *Manager) handle(c *telegram.Client, chat int64, u telegram.Update) {
 	}
 	log.Printf("nhận %s", cmd)
 	reply := &telegram.Client{Token: c.Token, ChatID: fmt.Sprint(chat), API: c.API}
-	h := &handler{svc: m.svc, c: reply, login: m.Login}
+	h := &handler{svc: m.svc, c: reply, login: m.Login, revoke: m.Revoke}
 	h.dispatch(cmd, strings.TrimSpace(strings.TrimPrefix(msg.Text, f[0])), msg.MessageID)
 }

@@ -30,6 +30,8 @@ export const K = {
   queue: 'hrm:queue',
   active: 'hrm:active',
   loginReq: 'hrm:loginreq',
+  /** Mốc "đăng xuất mọi thiết bị" (giây Unix): phiên cấp trước mốc này bị từ chối. */
+  revoked: 'hrm:revoked',
   result: (id: string) => `hrm:result:${id}`,
   inflight: (action: string) => `hrm:inflight:${action}`,
   login: (hash: string) => `hrm:login:${hash}`,

@@ -110,7 +110,7 @@ export function AccountView() {
 
       <p className="flex gap-2 px-1 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" />
-        <span>HRM từ xa. Lệnh đi qua máy chạy hrmgo nên có thể trễ tới 20 giây. Cookie đăng nhập sống 12 giờ, muốn vào lại hãy gửi /login cho bot Telegram.</span>
+        <span>HRM từ xa. Lệnh đi qua máy chạy hrmgo nên có thể trễ tới 20 giây. Đăng nhập tự gia hạn mỗi khi bạn mở trang. Bỏ không mở quá 30 ngày thì trang hỏi mật khẩu hrmgo, quá 60 ngày thì gửi /login cho bot Telegram.</span>
       </p>
     </Page>
   )

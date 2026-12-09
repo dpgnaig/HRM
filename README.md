@@ -40,6 +40,7 @@ Chỉ chat ID đã cấu hình được ra lệnh. Tin từ chat khác bị bỏ
 | `/logs` hoặc `/logs 2026-11-01 2026-11-30` | Nhật ký chấm công từ đầu tháng hoặc theo khoảng ngày |
 | `/session` | Session còn sống không, đã sống bao lâu, ping OK gần nhất |
 | `/login` | Link đăng nhập một lần cho trang điều khiển từ xa (xem `web-remote/README.md`) |
+| `/logout_all` | Đăng xuất mọi thiết bị khỏi trang điều khiển từ xa (cũng có nút trong Cài đặt > Điều khiển từ xa) |
 | `/cookie <cookie>` | Đổi cookie HRM. Bot xoá tin chứa cookie ngay khi nhận |
 | `/help` | Danh sách lệnh |
 

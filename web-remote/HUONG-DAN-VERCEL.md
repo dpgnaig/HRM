@@ -205,7 +205,8 @@ Nếu bot Telegram chưa cấu hình trong hrmgo thì phải làm trước (Cài
 1. Mở `https://<tên-project>.vercel.app/login` trên điện thoại.
 2. Bấm **Gửi link qua Telegram**. Trong khoảng 20 giây bot gửi cho bạn một link.
 3. Mở link đó (dùng được một lần, hết hạn sau 3 phút) rồi bấm **Đăng nhập**.
-4. Cookie đăng nhập sống 12 giờ. Hết hạn thì lặp lại bước 2.
+4. Phiên đăng nhập 30 ngày và tự gia hạn mỗi lần bạn mở trang. Bỏ không mở quá 30 ngày thì trang hỏi mật khẩu hrmgo (mật khẩu giao diện web) để gia hạn; quá 60 ngày thì lặp lại bước 2.
+5. Mất điện thoại hoặc nghi lộ link: gửi `/logout_all` cho bot hoặc bấm **Đăng xuất mọi thiết bị** trong Cài đặt > Điều khiển từ xa của hrmgo. Mọi phiên bị huỷ, kể cả phiên đang chờ gia hạn bằng mật khẩu.
 
 Cách khác: gửi `/login` cho bot Telegram để nhận link ngay.
 
@@ -270,6 +271,7 @@ Sau khi đăng nhập, các việc nên thử: tab **Hôm nay** có trạng thá
 | API trả 500 "SESSION_SECRET phải dài ít nhất 32 ký tự" | Biến thiếu hoặc quá ngắn | Tạo lại chuỗi ở mục 4, Redeploy |
 | hrmgo báo "mã bí mật không khớp với AGENT_SECRET" | Giá trị khác nhau, có khoảng trắng thừa, hoặc đang trỏ vào địa chỉ bị Deployment Protection chặn | So lại giá trị hai bên; dùng địa chỉ Production (mục 7) |
 | hrmgo báo "không tìm thấy /api/agent/sync" | Địa chỉ sai hoặc chưa deploy xong | Kiểm tra địa chỉ trong hrmgo, mở `$site/login` thử |
+| Đăng xuất mọi thiết bị báo "không tìm thấy /api/agent/revoke" | Trang trên Vercel là bản cũ, chưa có chức năng này | Deploy lại `web-remote` bản mới nhất |
 | Trang báo "Chưa nhận được dữ liệu" | hrmgo chưa bật điều khiển từ xa, đang tắt hoặc mất mạng | Kiểm tra mục 8, chờ tối đa 20 giây sau khi hrmgo kết nối |
 | Bấm "Gửi link qua Telegram" nhưng không thấy tin | hrmgo đang tắt, bot chưa cấu hình, hoặc đang bị giới hạn tần suất (lỗi 429) | Mở hrmgo kiểm tra Telegram và kết nối từ xa; đợi vài phút; hoặc gửi `/login` cho bot |
 | Đăng nhập xong bị đưa ra màn hình đăng nhập | Cookie `Secure` chỉ hoạt động trên HTTPS; hoặc `SESSION_SECRET` vừa đổi | Dùng địa chỉ `https://`; đăng nhập lại |

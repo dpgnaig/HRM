@@ -24,12 +24,14 @@ const helpText = `Lệnh có sẵn:
 /logs 2026-11-01 2026-11-30 - nhật ký theo khoảng ngày
 /session - kiểm tra session HRM còn sống không
 /login   - lấy link đăng nhập trang điều khiển từ xa (dùng 1 lần, hết hạn sau 3 phút)
+/logout_all - đăng xuất mọi thiết bị khỏi trang điều khiển từ xa
 /cookie <cookie> - đổi cookie HRM (khi session hết hạn)`
 
 type handler struct {
-	svc   *app.Service
-	c     *telegram.Client                      // gửi tới chat của chủ
-	login func(context.Context) (string, error) // tạo link đăng nhập trang từ xa, nil nếu chưa hỗ trợ
+	svc    *app.Service
+	c      *telegram.Client                      // gửi tới chat của chủ
+	login  func(context.Context) (string, error) // tạo link đăng nhập trang từ xa, nil nếu chưa hỗ trợ
+	revoke func(context.Context) error           // đăng xuất mọi thiết bị khỏi trang từ xa, nil nếu chưa hỗ trợ
 }
 
 func (h *handler) say(text string) {
@@ -80,6 +82,8 @@ func (h *handler) dispatch(cmd, rest string, msgID int64) {
 		h.session(cmd)
 	case "/login":
 		h.loginLink(cmd)
+	case "/logout_all", "/logoutall":
+		h.logoutAll(cmd)
 	default:
 		h.help("Lệnh không hỗ trợ.\n")
 	}

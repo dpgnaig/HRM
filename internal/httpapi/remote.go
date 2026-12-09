@@ -23,6 +23,11 @@ type RemoteLinker interface {
 	LoginLink(ctx context.Context) (string, error)
 }
 
+// RemoteRevoker đăng xuất mọi thiết bị khỏi trang từ xa. Agent thật có; fake trong test có thể không.
+type RemoteRevoker interface {
+	RevokeSessions(ctx context.Context) error
+}
+
 // remoteLinkTTL là hạn dùng (giây) của link đăng nhập, khớp với /api/agent/login trên trang từ xa.
 const remoteLinkTTL = 180
 
@@ -103,4 +108,28 @@ func (s *Server) remoteLoginLink(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"url": link, "expires_in": remoteLinkTTL})
+}
+
+// remoteRevoke đăng xuất mọi thiết bị khỏi trang từ xa. Không đòi đang bật: tắt sau khi nghi lộ phiên vẫn phải thu hồi được.
+// Thành công thì báo qua Telegram để chủ biết thao tác này đã diễn ra.
+func (s *Server) remoteRevoke(c *gin.Context) {
+	r, ok := s.Remote.(RemoteRevoker)
+	if !ok {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "điều khiển từ xa chưa khả dụng"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 25*time.Second)
+	defer cancel()
+	if err := r.RevokeSessions(ctx); err != nil {
+		if _, ok := app.IsUserError(err); ok {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+		return
+	}
+	if s.bot != nil {
+		_ = s.bot.Notify("🔒 Đã đăng xuất mọi thiết bị khỏi trang điều khiển từ xa (thao tác từ giao diện web hrmgo). Gửi /login để lấy link đăng nhập mới.")
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
